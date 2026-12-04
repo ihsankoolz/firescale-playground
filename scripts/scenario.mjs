@@ -158,7 +158,7 @@ function withWorktree(ref, fn) {
 // Scenarios run in one worktree next to the repo, kept between runs, with
 // its own real .venv folders and node_modules, as a person's checkout has
 // them. (Links to another checkout's .venv change what firescale can see on
-// the base commit: see SCENARIOS.md, bug B3.)
+// the base commit: see firescale issue #125.)
 const RUNNER = path.join(path.dirname(ROOT), `${path.basename(ROOT)}-scenarios`);
 
 function ensureRunner() {
