@@ -38,5 +38,5 @@ Then compare `.scenario-results/local/` and `.scenario-results/ci/` with SCENARI
 
 - To test a build of `../firescale` instead of `@next`, build it with `cargo build --release -p firescale-cli` in `../firescale`, then run `FSCALE=../firescale/target/release/fscale node scripts/scenario.mjs local`.
 - CI runs `npx firescale`, which is npm's `latest`. A release shows up in CI only once it is `latest`.
-- `local` runs in `../firescale-playground-scenarios`, a worktree it makes once with its own `.venv` folders and `node_modules`. Delete that folder to start clean.
+- `local` runs in `../firescale-playground-scenarios`, a worktree it makes once with its own `.venv` folders and `node_modules`. To start clean, run `git worktree remove --force ../firescale-playground-scenarios`.
 - `--only 1,4` limits any command to those cases. `node scripts/scenario.mjs reset` closes the scenario pull requests and deletes their branches.

@@ -163,6 +163,7 @@ const RUNNER = path.join(path.dirname(ROOT), `${path.basename(ROOT)}-scenarios`)
 
 function ensureRunner() {
   if (!existsSync(RUNNER)) {
+    git(['worktree', 'prune']); // a runner folder deleted by hand stays registered until pruned
     git(['worktree', 'add', '--detach', RUNNER, 'origin/main']);
     console.log(`made ${RUNNER}; installing its dependencies once`);
   }
