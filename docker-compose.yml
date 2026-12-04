@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:17
+    env_file: .env
+    ports:
+      - "5432:5432"
+  orders:
+    build:
+      context: ./backend
+      dockerfile: orders_service/Dockerfile
+    env_file: .env
+    ports:
+      - "8001:8001"
+    depends_on:
+      - postgres
+      - users
+  users:
+    build:
+      context: ./backend
+      dockerfile: users_service/Dockerfile
+    env_file: .env
+    ports:
+      - "8002:8002"
+    depends_on:
+      - postgres
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - orders
+      - users
