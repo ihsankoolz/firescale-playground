@@ -47,5 +47,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-      - run: npx --yes firescale@0.6.0-rc.1 tamper --pr-base --approvals "$RUNNER_TEMP/reviews.json"
+      - run: npx --yes firescale tamper --pr-base --approvals "$RUNNER_TEMP/reviews.json"
 # firescale-workflow: 790d8404a06899fed5cbb8aa53121c47
