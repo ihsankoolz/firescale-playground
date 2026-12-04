@@ -1,0 +1,51 @@
+# Created by firescale (core/ci-exists). `fscale sync` replaces this file
+# with a newer one only while it is exactly as firescale wrote it (the
+# digest on the last line says so). Once you edit it, it is yours.
+#
+# The tamper guard. On pull_request_target GitHub runs this workflow as
+# the default branch has it, so a pull request cannot edit or remove it.
+# It runs no code from the pull request: it checks out the base branch,
+# fetches the pull request's commits as git objects, and compares what
+# merging them would change with the base GitHub names. Keep it that way:
+# never check out the pull request's files here, install them or run them.
+# To make it block, require the tamper-guard check in branch protection
+# and set verify.tamper to "enforced" on the default branch. A changed
+# snapshot or expected value then waits for an approving review of the
+# pull request's last commit by someone else with write access; after
+# approving, re-run this workflow.
+name: Tamper guard
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: tamper-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tamper-guard:
+    runs-on: ubuntu-latest
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git fetch --no-tags origin "$HEAD_SHA"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The pull request's reviews, from GitHub: the only approvals that count.
+      - run: gh api --paginate "repos/$REPO/pulls/$PR/reviews" > "$RUNNER_TEMP/reviews.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+      - run: npx --yes firescale tamper --pr-base --approvals "$RUNNER_TEMP/reviews.json"
+# firescale-workflow: 790d8404a06899fed5cbb8aa53121c47

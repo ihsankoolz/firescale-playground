@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --yes firescale hooks run --agent claude"
+          }
+        ]
+      }
+    ]
+  }
+}

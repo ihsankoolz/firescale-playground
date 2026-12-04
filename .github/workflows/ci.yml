@@ -1,0 +1,124 @@
+# Created by firescale (core/ci-exists). `fscale sync` replaces this file
+# with a newer one only while it is exactly as firescale wrote it (the
+# digest on the last line says so). Once you edit it, it is yours, and
+# firescale never rewrites it.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run in progress. Each push
+# to a branch has a group of its own, so it is never cancelled: it
+# keeps the shared cache up to date.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Pull requests: only the projects the change reaches, judged against
+  # the base branch. This job restores caches and can never save them.
+  pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the merge base with the base branch is here.
+          fetch-depth: 0
+      - id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          # Its cache saves in a post step; the caches below are explicit.
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - id: pip-dir
+        run: echo "dir=$(python -m pip cache dir)" >> "$GITHUB_OUTPUT"
+      - id: pip-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pip-dir.outputs.dir }}
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt', '**/pyproject.toml', '!**/node_modules/**', '!**/.venv/**') }}
+          restore-keys: pip-${{ runner.os }}-
+      - run: python -m pip install -r requirements-dev.txt
+        working-directory: backend/orders_service
+      - run: python -m pip install -r requirements-dev.txt
+        working-directory: backend/users_service
+      # Added by hand: firescale's generated CI installs only a root package.json.
+      - run: npm ci
+        working-directory: frontend
+      - id: firescale-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .firescale/shared
+          key: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-
+      # Runs check, lint, typecheck and test.
+      # The base is the one GitHub's event names, not a ref in the clone.
+      - run: npx firescale verify --affected --pr-base --jobs 2 --shared-cache .firescale/shared
+
+  # Pushes: everything. On the default branch it also saves the caches
+  # that pull requests restore.
+  default-branch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the merge base with the base branch is here.
+          fetch-depth: 0
+      - id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          # Its cache saves in a post step; the caches below are explicit.
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - id: pip-dir
+        run: echo "dir=$(python -m pip cache dir)" >> "$GITHUB_OUTPUT"
+      - id: pip-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pip-dir.outputs.dir }}
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt', '**/pyproject.toml', '!**/node_modules/**', '!**/.venv/**') }}
+          restore-keys: pip-${{ runner.os }}-
+      - run: python -m pip install -r requirements-dev.txt
+        working-directory: backend/orders_service
+      - run: python -m pip install -r requirements-dev.txt
+        working-directory: backend/users_service
+      # Added by hand: firescale's generated CI installs only a root package.json.
+      - run: npm ci
+        working-directory: frontend
+      - id: firescale-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .firescale/shared
+          key: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
+          restore-keys: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-
+      # Runs check, lint, typecheck and test.
+      - run: npx firescale verify --jobs 2 --shared-cache .firescale/shared
+      # Saved from the default branch only: what pull requests may trust.
+      # Not saved when it holds just what was restored.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && hashFiles('.firescale/shared/*.json') != '' && !endsWith(steps.firescale-cache.outputs.cache-matched-key, hashFiles('.firescale/shared/*.json')) }}
+        with:
+          path: .firescale/shared
+          key: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ hashFiles('.firescale/shared/*.json') }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && steps.pip-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ steps.pip-dir.outputs.dir }}
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt', '**/pyproject.toml', '!**/node_modules/**', '!**/.venv/**') }}
+# firescale-workflow: 036aa2fd0443db975417edc744be6d03
