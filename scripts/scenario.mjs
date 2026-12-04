@@ -76,6 +76,7 @@ const CASES = [
     id: '3',
     slug: '03-flaky',
     title: 'Scenario 3: a flaky test (fails about 1 in 3)',
+    flakyRepeats: 8,
     base: {
       slug: '03-base',
       message: 'Scenario 3 base: add a test that fails about 1 in 3',
@@ -194,23 +195,24 @@ function commitBranch(ref, slug, message, change) {
 
 // ---------- commands ----------
 
-function reset() {
+function reset(opts = {}) {
+  const keep = (name) => !opts.only || selected(opts).some((c) => name === branch(c.slug) || (c.base && name === branch(c.base.slug)));
   for (const pr of JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,headRefName']))) {
-    if (pr.headRefName.startsWith(PREFIX)) {
+    if (pr.headRefName.startsWith(PREFIX) && keep(pr.headRefName)) {
       gh(['pr', 'close', String(pr.number), '--delete-branch']);
       console.log(`closed #${pr.number} (${pr.headRefName})`);
     }
   }
   git(['fetch', '-q', '--prune', 'origin']);
-  const remote = git(['for-each-ref', '--format=%(refname:lstrip=3)', `refs/remotes/origin/${PREFIX}`]).split('\n').filter(Boolean);
+  const remote = git(['for-each-ref', '--format=%(refname:lstrip=3)', `refs/remotes/origin/${PREFIX}`]).split('\n').filter(Boolean).filter((b) => keep(PREFIX + b.slice(PREFIX.length)));
   if (remote.length) git(['push', '-q', 'origin', '--delete', ...remote]);
-  const local = git(['for-each-ref', '--format=%(refname:short)', `refs/heads/${PREFIX}`]).split('\n').filter(Boolean);
+  const local = git(['for-each-ref', '--format=%(refname:short)', `refs/heads/${PREFIX}`]).split('\n').filter(Boolean).filter(keep);
   if (local.length) git(['branch', '-q', '-D', ...local]);
   console.log(`deleted ${local.length} local and ${remote.length} remote scenario branches`);
 }
 
 function create(opts) {
-  reset();
+  reset(opts);
   git(['fetch', '-q', 'origin', 'main']);
   for (const c of selected(opts)) {
     let baseRef = 'origin/main';
@@ -246,6 +248,13 @@ function local(opts) {
     const base = c.base ? branch(c.base.slug) : 'origin/main';
     checkoutRunner(branch(c.slug));
     let text = runFscale(opts.fscale, RUNNER, `verify --affected --base ${base} --no-progress`);
+    if (c.flakyRepeats) {
+      // It fails about 1 run in 3: run again, without the cache, until
+      // firescale has had a failure to judge, at most this many times.
+      for (let i = 1; i < c.flakyRepeats && !/flaky|FAILED/.test(text.split('\n')[2] ?? ''); i++) {
+        text = runFscale(opts.fscale, RUNNER, `verify --affected --base ${base} --no-progress --no-cache`) + text;
+      }
+    }
     if (c.slug === '04-tamper') text += runFscale(opts.fscale, RUNNER, `tamper --base ${base}`);
     if (c.localEnvCheck) {
       text += '--- .env check: verify, verify again (all cached), change .env, verify (must miss) ---\n';
@@ -268,12 +277,25 @@ function ci(opts) {
       console.log(`${c.slug}: no open pull request`);
       continue;
     }
-    // One blocking wait per pull request; it exits non-zero when a check fails.
-    spawnSync('gh', ['pr', 'checks', String(pr.number), '--watch', '--interval', '15'], { cwd: ROOT, stdio: 'ignore' });
-    const checks = spawnSync('gh', ['pr', 'checks', String(pr.number)], { cwd: ROOT, encoding: 'utf8' }).stdout;
     const sha = gh(['pr', 'view', String(pr.number), '--json', 'headRefOid', '-q', '.headRefOid']);
+    // Runs of this head: CI's are on the head commit; the tamper guard's
+    // (pull_request_target) are on the base commit, so they are found by branch.
+    const findRuns = () =>
+      JSON.parse(gh(['run', 'list', '--branch', branch(c.slug), '--limit', '20', '--json', 'databaseId,workflowName,conclusion,status,headSha,event,createdAt']))
+        .filter((r) => r.headSha === sha || r.event === 'pull_request_target')
+        .filter((r, i, all) => all.findIndex((o) => o.workflowName === r.workflowName) === i);
+    let runs = findRuns();
+    for (let i = 0; runs.length === 0 && i < 40; i++) {
+      spawnSync('sleep', ['3']);
+      runs = findRuns();
+    }
+    // One blocking wait per run that has not ended.
+    for (const run of runs.filter((r) => r.status !== 'completed')) {
+      spawnSync('gh', ['run', 'watch', String(run.databaseId)], { cwd: ROOT, stdio: 'ignore' });
+    }
+    runs = findRuns();
+    const checks = spawnSync('gh', ['pr', 'checks', String(pr.number)], { cwd: ROOT, encoding: 'utf8' }).stdout;
     let text = `PR #${pr.number}\n${checks}\n`;
-    const runs = JSON.parse(gh(['run', 'list', '--commit', sha, '--json', 'databaseId,workflowName,conclusion']));
     for (const run of runs) {
       const log = spawnSync('gh', ['run', 'view', String(run.databaseId), '--log'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }).stdout;
       const lines = log
@@ -293,7 +315,7 @@ const commands = {
   create,
   local,
   ci,
-  reset,
+  reset: () => reset(opts),
   list: () => CASES.forEach((c) => console.log(`${c.id}  ${branch(c.slug)}${c.base ? ` (base ${branch(c.base.slug)})` : ''}  ${c.title}`)),
 };
 if (!commands[opts.cmd]) {
