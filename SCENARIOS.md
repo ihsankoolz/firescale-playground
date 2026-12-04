@@ -16,7 +16,7 @@ Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two th
 | - | ---- | ---------- | ------------------ | ---------- |
 | 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected |
 | 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected |
-| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | as expected, except about 1 run in 9: **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128) | passed (no failure this run) |
+| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | saved run: passed, then the #128 path (FAILED, no second run): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). An earlier run the same day gave `flaky` as expected | passed (no failure this run) |
 | 4 | Tamper | 3 report-only findings: skip, removed assertion, `\|\| exit 0` | as expected | 2 findings: `\|\| exit 0` missed (0.5.3); the tamper-guard job never started: **possible bug** [#126](https://github.com/ihsankoolz/firescale/issues/126) |
 | 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected |
 | 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (`.env.example`; CI has no `.env`) |
@@ -57,20 +57,21 @@ Pre-existing: test in backend/users_service fails on the base commit 06b64c6 too
 
 ## 3. A flaky test
 
-`scenario/03-base` adds `tests/test_flaky.py` to orders_service, which fails about 1 run in 3. `scenario/03-flaky` is a pull request into it that changes only `orders.py`. The flaky test lives on the base because firescale never calls a test flaky when the change itself added or edited it (ADR 0073). `local` runs verify up to 8 times with `--no-cache`, until a failure shows up.
+`scenario/03-base` adds `tests/test_flaky.py` to orders_service, which fails about 1 run in 3. `scenario/03-flaky` is a pull request into it that changes only `orders.py`. The flaky test lives on the base because firescale never calls a test flaky when the change itself added or edited it (ADR 0073). `local` runs verify once, then again with `--no-cache` (up to 8 runs in all) until a run says `flaky` or `FAILED`.
 
 **Should say:** OK when it passes. When it fails: one more run, then `flaky (failed, then passed when run again)`, which does not block. If it fails twice in a row (1 in 9), it blocks as `new`.
 
-**Local, the usual failing run:**
+**Local, an earlier run the same day** (the `scenario-script` worktree, before the pull requests were made; its results file was overwritten):
 
 ```
 verify: OK - no new failures; flaky (failed, then passed when run again): test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
 ```
 
-**Local, about 1 run in 9** (the head fails, and the base fails too, with a different random number): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). There is no label and no second run:
+**Local, the saved run** (`.scenario-results/local/03-flaky.txt`): the first run passed. The second run hit the case of about 1 in 9, where the head fails and the base fails too, with a different random number. **Possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128): there is no label and no second run. Abridged:
 
 ```
 verify: FAILED at test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
+  (...)
   FAILED tests/test_flaky.py::test_sometimes_fails - assert 0.14881982614655842 >= (1 / 3)
 note: test in backend/orders_service: this test fails on the base commit 84fcf7e too, but for a different reason: tests/test_flaky.py::test_sometimes_fails, so this failure blocks as it would without a base.
 ```
@@ -115,17 +116,30 @@ verify: OK (affected only) - 3 of 3 projects ran
 
 **Should say:** every project runs, since `.env.example` is a shared input of all three. On the third local run, no step comes from the cache: `.env` is part of every step's cache key, though git ignores it.
 
-**Local:**
+**Local** (`.scenario-results/local/06-env.txt`, abridged with `(...)`):
 
 ```
+$ fscale verify --affected --base origin/main --no-progress
 verify: OK (affected only) - 3 of 3 projects ran
   backend/orders_service: depends on .env.example (shared input)
---- verify, verify again ---
+  backend/users_service: depends on .env.example (shared input)
+  frontend: depends on .env.example (shared input)
+--- .env check: verify, verify again (all cached), change .env, verify (must miss) ---
+$ fscale verify --no-progress
 verify: OK (3 of 4 steps passed from the cache, not run now)
---- after changing .env ---
+$ fscale verify --no-progress
+verify: OK (3 of 4 steps passed from the cache, not run now)
+$ fscale verify --no-progress
 verify: OK
-    test       passed   .venv/bin/python -m pytest      (all three ran again)
+  (...)
+    test       passed   .venv/bin/python -m pytest
+  (...)
+    test       passed   .venv/bin/python -m pytest
+  (...)
+    test       passed   npm run test
 ```
+
+After `.env` changed, all three test steps ran again (`passed`, not `cached`).
 
 **CI (#9):** `verify: OK (affected only) - 3 of 3 projects ran`, with the same reasons. CI has no `.env`, so the cache-miss half is local only.
 
