@@ -17,7 +17,7 @@ Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two th
 | 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected |
 | 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected |
 | 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | saved run: passed, then the #128 path (FAILED, no second run): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). An earlier run the same day gave `flaky` as expected | passed (no failure this run) |
-| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | not yet run with `enforced`. The last run (report-only) gave verify OK with 3 report-only findings | not yet run with `enforced`. The last run (report-only, 0.5.3) found 2 (`\|\| exit 0` missed), and the Tamper guard job passed on #13 once the repo's Actions policy allowed it: see [#126](https://github.com/ihsankoolz/firescale/issues/126) |
+| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected: verify FAILED at the tamper guard (3 findings, `\|\| exit 0` report-only), `fscale tamper` exit 1 | as expected (#16): `pull-request` and `tamper-guard` checks fail, merge state BLOCKED. 0.5.3 finds 2 (`\|\| exit 0` missed) |
 | 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected |
 | 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (`.env.example`; CI has no `.env`) |
 | 7 | Docs only | nothing runs, check only | as expected | as expected |
@@ -87,6 +87,27 @@ note: test in backend/orders_service: this test fails on the base commit 84fcf7e
 - `fscale verify` fails (exit 1) on the tamper guard. Its findings are the skipped test and the removed assertion.
 - `|| exit 0` is still listed, but marked "never fails verify; a reviewer judges it". firescale leaves that one to a reviewer by design.
 - `fscale tamper` exits 1. The required Tamper guard check fails, so the pull request cannot merge.
+
+**Local (0.6.0-rc.1, 2026-12-06, enforced):**
+
+```
+$ fscale verify --affected --base origin/main --no-progress
+(exit 1, 0.7s)
+verify: FAILED at the tamper guard (3 findings) (affected only: 3 of 3 projects ran; 3 of 4 steps passed from the cache, not run now)
+(...)
+Tamper guard (fails verify: verify.tamper is "enforced" on the base commit): compared with the base commit 11c91d7, (...)
+  test skipped: backend/users_service/tests/test_users.py:11: test_balance_line
+  assertion removed: frontend/src/price.test.js:6 (on the base commit): expect(formatPrice(-150)).toBe('-SGD 1.50')
+  runner weakened: frontend/package.json:9: test: vitest run || exit 0 [report only: it never fails verify; a reviewer judges it]
+(...)
+$ fscale tamper --base origin/main
+(exit 1, 0.1s)
+tamper: FAILED - 3 findings
+```
+
+Both exit 1.
+
+**CI (#16, 0.5.3, enforced):** the `pull-request` check fails with `verify: FAILED at the tamper guard (2 findings)`, and the `tamper-guard` check fails with `tamper: FAILED - 2 findings`. Both list the skipped test and the removed assertion. GitHub reports the pull request's merge state as `BLOCKED`.
 
 **Before that** (report-only, the results below): locally (0.6.0-rc.1), verify OK with 3 report-only findings. In CI (0.5.3), 2 findings, and the Tamper guard job passed (#13).
 
@@ -199,4 +220,5 @@ So the next adopt can be compared:
 
 ## Repo settings
 
+- **Ruleset "main: tamper guard must pass"** (Settings → Rules → Rulesets, made 2026-12-06): on the default branch, the status check `tamper-guard` (GitHub Actions) is required. No bypass.
 - **Actions policy "Allow pull_request_target for the tamper guard"** (Settings → Actions → Policies, made 2026-12-06): enforcement `active`, workflow path `.github/workflows/tamper-guard.yml` only, allowed events `pull_request_target`. Other workflows keep GitHub's default. The tamper guard has read-only permissions and no secrets, and it reads the pull request's commits without running them.
