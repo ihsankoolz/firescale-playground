@@ -278,11 +278,13 @@ function ci(opts) {
       console.log(`${c.slug}: no open pull request`);
       continue;
     }
-    const sha = gh(['pr', 'view', String(pr.number), '--json', 'headRefOid', '-q', '.headRefOid']);
+    const { headRefOid: sha, createdAt } = JSON.parse(gh(['pr', 'view', String(pr.number), '--json', 'headRefOid,createdAt']));
     // Runs of this head: CI's are on the head commit; the tamper guard's
     // (pull_request_target) are on the base commit, so they are found by branch.
     const findRuns = () =>
       JSON.parse(gh(['run', 'list', '--branch', branch(c.slug), '--limit', '20', '--json', 'databaseId,workflowName,conclusion,status,headSha,event,createdAt']))
+        // A run older than the pull request belongs to an earlier one of the same branch name.
+        .filter((r) => r.createdAt >= createdAt)
         .filter((r) => r.headSha === sha || r.event === 'pull_request_target')
         .filter((r, i, all) => all.findIndex((o) => o.workflowName === r.workflowName) === i);
     let runs = findRuns();
