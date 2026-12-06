@@ -47,5 +47,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-      - run: npx --yes firescale tamper --pr-base --approvals "$RUNNER_TEMP/reviews.json"
+      # The firescale version for this run, from the default branch: .firescale-version (latest, next, 0.6.0).
+      - run: |
+          v=$(tr -d '[:space:]' < .firescale-version)
+          case "$v" in ''|*[!A-Za-z0-9._-]*) echo "::error::.firescale-version must hold an npm version or dist-tag (latest, next, 0.6.0), not '$v'"; exit 1;; esac
+          echo "FIRESCALE_VERSION=$v" >> "$GITHUB_ENV"
+      - run: npx --yes "firescale@$FIRESCALE_VERSION" tamper --pr-base --approvals "$RUNNER_TEMP/reviews.json"
 # firescale-workflow: 790d8404a06899fed5cbb8aa53121c47

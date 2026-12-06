@@ -64,7 +64,12 @@ jobs:
           restore-keys: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-
       # Runs check, lint, typecheck and test.
       # The base is the one GitHub's event names, not a ref in the clone.
-      - run: npx firescale verify --affected --pr-base --jobs 2 --shared-cache .firescale/shared
+      # The firescale version for this run: .firescale-version (latest, next, 0.6.0).
+      - run: |
+          v=$(tr -d '[:space:]' < .firescale-version)
+          case "$v" in ''|*[!A-Za-z0-9._-]*) echo "::error::.firescale-version must hold an npm version or dist-tag (latest, next, 0.6.0), not '$v'"; exit 1;; esac
+          echo "FIRESCALE_VERSION=$v" >> "$GITHUB_ENV"
+      - run: npx --yes "firescale@$FIRESCALE_VERSION" verify --affected --pr-base --jobs 2 --shared-cache .firescale/shared
 
   # Pushes: everything. On the default branch it also saves the caches
   # that pull requests restore.
@@ -108,7 +113,12 @@ jobs:
           key: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ github.sha }}
           restore-keys: firescale-steps-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ hashFiles('.github/workflows/ci.yml') }}-
       # Runs check, lint, typecheck and test.
-      - run: npx firescale verify --jobs 2 --shared-cache .firescale/shared
+      # The firescale version for this run: .firescale-version (latest, next, 0.6.0).
+      - run: |
+          v=$(tr -d '[:space:]' < .firescale-version)
+          case "$v" in ''|*[!A-Za-z0-9._-]*) echo "::error::.firescale-version must hold an npm version or dist-tag (latest, next, 0.6.0), not '$v'"; exit 1;; esac
+          echo "FIRESCALE_VERSION=$v" >> "$GITHUB_ENV"
+      - run: npx --yes "firescale@$FIRESCALE_VERSION" verify --jobs 2 --shared-cache .firescale/shared
       # Saved from the default branch only: what pull requests may trust.
       # Not saved when it holds just what was restored.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -13,7 +13,7 @@
 // origin/main. Results go to .scenario-results/{local,ci}/<case>.txt.
 //
 // The fscale command for `local` is --fscale, else $FSCALE, else
-// `npx --yes firescale@next`. To test a build of ../firescale:
+// `npx --yes firescale@<version>`, the version in the branch's .firescale-version. To test a build of ../firescale:
 //   FSCALE=../firescale/target/release/fscale node scripts/scenario.mjs local
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -132,7 +132,7 @@ const git = (args, opts) => sh('git', args, opts);
 const gh = (args, opts) => sh('gh', args, opts);
 
 function parseArgs(argv) {
-  const out = { cmd: argv[0], only: null, push: true, fscale: process.env.FSCALE || 'npx --yes firescale@next' };
+  const out = { cmd: argv[0], only: null, push: true, fscale: process.env.FSCALE || null };
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--only') out.only = new Set(argv[++i].split(','));
     else if (argv[i] === '--no-push') out.push = false;
@@ -234,7 +234,15 @@ function create(opts) {
   }
 }
 
+/** `npx --yes firescale@<version>`, with the version from `dir`'s .firescale-version. */
+function versionedFscale(dir) {
+  const version = readFileSync(path.join(dir, '.firescale-version'), 'utf8').trim();
+  if (!/^[A-Za-z0-9._-]+$/.test(version)) throw new Error(`.firescale-version must hold an npm version or dist-tag, not "${version}"`);
+  return `npx --yes firescale@${version}`;
+}
+
 function runFscale(fscale, dir, args) {
+  fscale ??= versionedFscale(dir);
   const started = Date.now();
   const r = spawnSync(`${fscale} ${args}`, { cwd: dir, shell: true, encoding: 'utf8' });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
