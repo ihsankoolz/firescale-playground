@@ -32,7 +32,7 @@ Seven scenarios, from a new failure to a docs-only change, each with its own bra
 `.firescale-version` holds the one version that CI, the tamper guard and `scenario.mjs local` run: an npm version or dist-tag. It is `latest` by default. To test the pre-release, change it to `next` on `main`, through a pull request. Scenario branches are made from `main`, and the tamper guard reads `main`'s copy.
 
 ```bash
-git switch -c firescale-next main
+git fetch origin && git switch -c firescale-next origin/main
 echo next > .firescale-version
 git commit -am "Test firescale@next" && git push -u origin firescale-next
 gh pr create --fill                 # merge it when its checks are green
