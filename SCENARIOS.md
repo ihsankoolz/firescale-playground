@@ -91,12 +91,17 @@ note: test in backend/orders_service: this test fails on the base commit 84fcf7e
 **Local (0.6.0-rc.1, 2026-12-06, enforced):**
 
 ```
+$ fscale verify --affected --base origin/main --no-progress
+(exit 1, 0.7s)
 verify: FAILED at the tamper guard (3 findings) (affected only: 3 of 3 projects ran; 3 of 4 steps passed from the cache, not run now)
+(...)
 Tamper guard (fails verify: verify.tamper is "enforced" on the base commit): compared with the base commit 11c91d7, (...)
   test skipped: backend/users_service/tests/test_users.py:11: test_balance_line
   assertion removed: frontend/src/price.test.js:6 (on the base commit): expect(formatPrice(-150)).toBe('-SGD 1.50')
   runner weakened: frontend/package.json:9: test: vitest run || exit 0 [report only: it never fails verify; a reviewer judges it]
+(...)
 $ fscale tamper --base origin/main
+(exit 1, 0.1s)
 tamper: FAILED - 3 findings
 ```
 
