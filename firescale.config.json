@@ -1,6 +1,7 @@
 {
   "packs": ["core"],
   "verify": {
+    "tamper": "enforced",
     "projects": {
       "backend/orders_service": { "lint": false, "typecheck": false },
       "backend/users_service": { "lint": false, "typecheck": false },
