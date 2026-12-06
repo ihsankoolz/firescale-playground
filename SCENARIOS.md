@@ -10,14 +10,14 @@ Last run: 2026-12-04.
 Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two things in this repo shape it:
 
 - **Compose links the projects.** `frontend` `depends_on` both services in `docker-compose.yml`, and `orders` `depends_on` `users`. firescale reads that as a graph edge, so a change in a service also runs `frontend`, and a change in `users_service` also runs `orders_service`.
-- **The tamper guard blocks** (since 2026-12-06). `verify.tamper` is `"enforced"`, and the `tamper-guard` check is required on `main`. A finding fails verify and the Tamper guard job, so the pull request cannot merge. firescale reads `verify.tamper` from the base commit, so this holds for scenario branches made after the change. Before it, findings were report-only.
+- **The tamper guard blocks** (since 2026-12-06). `verify.tamper` is `"enforced"`, and the `tamper-guard` check is required on `main`. A finding fails verify and the Tamper guard job, so the pull request cannot merge. The exception is a weakened test runner (`|| exit 0`), which firescale always leaves to a reviewer. firescale reads `verify.tamper` from the base commit, so this holds for scenario branches made after the change. Before it, findings were report-only.
 
 | # | Case | Should say | Local (0.6.0-rc.1) | CI (0.5.3) |
 | - | ---- | ---------- | ------------------ | ---------- |
 | 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected |
 | 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected |
 | 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | saved run: passed, then the #128 path (FAILED, no second run): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). An earlier run the same day gave `flaky` as expected | passed (no failure this run) |
-| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected | 2 findings: `\|\| exit 0` missed (0.5.3); the Tamper guard job says the same (#13), once the repo's Actions policy allowed it: see [#126](https://github.com/ihsankoolz/firescale/issues/126) |
+| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | not yet run with `enforced`. The last run (report-only) gave verify OK with 3 report-only findings | not yet run with `enforced`. The last run (report-only, 0.5.3) found 2 (`\|\| exit 0` missed), and the Tamper guard job passed on #13 once the repo's Actions policy allowed it: see [#126](https://github.com/ihsankoolz/firescale/issues/126) |
 | 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected |
 | 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (`.env.example`; CI has no `.env`) |
 | 7 | Docs only | nothing runs, check only | as expected | as expected |
@@ -88,7 +88,7 @@ note: test in backend/orders_service: this test fails on the base commit 84fcf7e
 - `|| exit 0` is still listed, but marked "never fails verify; a reviewer judges it". firescale leaves that one to a reviewer by design.
 - `fscale tamper` exits 1. The required Tamper guard check fails, so the pull request cannot merge.
 
-**Before that** (report-only, the results below): verify OK with `tamper guard: 3 report-only findings`, and the Tamper guard job passes.
+**Before that** (report-only, the results below): locally (0.6.0-rc.1), verify OK with 3 report-only findings. In CI (0.5.3), 2 findings, and the Tamper guard job passed (#13).
 
 **Local:**
 
