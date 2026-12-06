@@ -217,6 +217,8 @@ So the next adopt can be compared:
 - `.github/workflows/ci.yml`: `npm ci` in `frontend/`, in both jobs ([#124](https://github.com/ihsankoolz/firescale/issues/124)). `fscale sync` no longer updates the file.
 - `.github/workflows/tamper-guard.yml`: `firescale@0.6.0-rc.1` became `firescale` ([#126](https://github.com/ihsankoolz/firescale/issues/126)).
 - `firescale.config.json`: `lint` and `typecheck` are `false` in the three projects, which have neither tool.
+- `ci.yml` and `tamper-guard.yml` run `npx --yes "firescale@$FIRESCALE_VERSION"`, with the version read from `.firescale-version` (2026-12-06).
+- `.claude/settings.json` still runs `npx --yes firescale` (npm `latest`). Any change to the hook's command fails the enforced tamper guard (`hooks skipped: ... is gone`), even a change to `npx --yes firescale@next`. Under the rules of this repo that needs your decision: see [#127](https://github.com/ihsankoolz/firescale/issues/127).
 
 ## Repo settings
 
