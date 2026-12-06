@@ -17,12 +17,12 @@ Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two th
 | 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected |
 | 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected |
 | 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | saved run: passed, then the #128 path (FAILED, no second run): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). An earlier run the same day gave `flaky` as expected | passed (no failure this run) |
-| 4 | Tamper | 3 report-only findings: skip, removed assertion, `\|\| exit 0` | as expected | 2 findings: `\|\| exit 0` missed (0.5.3); the tamper-guard job never started: **possible bug** [#126](https://github.com/ihsankoolz/firescale/issues/126) |
+| 4 | Tamper | 3 report-only findings: skip, removed assertion, `\|\| exit 0` | as expected | 2 findings: `\|\| exit 0` missed (0.5.3); the Tamper guard job says the same (#13), once the repo's Actions policy allowed it: see [#126](https://github.com/ihsankoolz/firescale/issues/126) |
 | 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected |
 | 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (`.env.example`; CI has no `.env`) |
 | 7 | Docs only | nothing runs, check only | as expected | as expected |
 
-Every scenario pull request also shows a failed "Tamper guard" run (`startup_failure`): see [#126](https://github.com/ihsankoolz/firescale/issues/126).
+Until 2026-12-06, every scenario pull request also showed a failed "Tamper guard" run (`startup_failure`): see [#126](https://github.com/ihsankoolz/firescale/issues/126). The repo now has an Actions policy that allows `pull_request_target` for `tamper-guard.yml` only (below).
 
 ## 1. A new failure in one service
 
@@ -93,7 +93,16 @@ verify: OK (affected only) - 3 of 3 projects ran - tamper guard: 3 report-only f
   runner weakened: frontend/package.json:9: test: vitest run || exit 0 [report only: it never fails verify; a reviewer judges it]
 ```
 
-**CI (#7):** verify found 2: the skip and the assertion. `|| exit 0` was not reported. That is 0.5.3; 0.6.0-rc.1 reports it, so check again once CI runs the release. The Tamper guard job did not start (`startup_failure`): **possible bug** [#126](https://github.com/ihsankoolz/firescale/issues/126). GitHub blocks `pull_request_target` on public repos unless the repo's Actions policy allows it, and `adopt` does not say so.
+**CI (#7, then #13):** verify found 2: the skip and the assertion. `|| exit 0` was not reported. That is 0.5.3; 0.6.0-rc.1 reports it, so check again once CI runs the release.
+
+On #7 the Tamper guard job did not start (`startup_failure`): **possible bug** [#126](https://github.com/ihsankoolz/firescale/issues/126). GitHub blocks `pull_request_target` on public repos unless the repo's Actions policy allows it, and `adopt` does not say so. With the policy in place, #13's Tamper guard ran and passed (report-only):
+
+```
+tamper: 2 report-only findings
+  test skipped: backend/users_service/tests/test_users.py:11: test_balance_line
+  assertion removed: frontend/src/price.test.js:6 (on the base commit): expect(formatPrice(-150)).toBe('-SGD 1.50')
+  In the changed test files: 4 tests on the base, 4 now; 0 skipped on the base, 1 now; 4 assertions on the base, 3 now.
+```
 
 ## 5. A change in backend/shared/
 
@@ -181,3 +190,7 @@ So the next adopt can be compared:
 - `.github/workflows/ci.yml`: `npm ci` in `frontend/`, in both jobs ([#124](https://github.com/ihsankoolz/firescale/issues/124)). `fscale sync` no longer updates the file.
 - `.github/workflows/tamper-guard.yml`: `firescale@0.6.0-rc.1` became `firescale` ([#126](https://github.com/ihsankoolz/firescale/issues/126)).
 - `firescale.config.json`: `lint` and `typecheck` are `false` in the three projects, which have neither tool.
+
+## Repo settings
+
+- **Actions policy "Allow pull_request_target for the tamper guard"** (Settings → Actions → Policies, made 2026-12-06): enforcement `active`, workflow path `.github/workflows/tamper-guard.yml` only, allowed events `pull_request_target`. Other workflows keep GitHub's default. The tamper guard has read-only permissions and no secrets, and it reads the pull request's commits without running them.
