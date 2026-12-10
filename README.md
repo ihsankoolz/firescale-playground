@@ -1,5 +1,7 @@
 # firescale playground
 
+<!-- scenario 7: a docs-only change -->
+
 A small repo shaped like a group project, for testing [firescale](https://github.com/ihsankoolz/firescale) releases without touching a real project.
 
 - `frontend/`: Vite + React, tested with Vitest.
