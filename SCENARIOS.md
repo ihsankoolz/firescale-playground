@@ -4,7 +4,7 @@
 
 Last run: 2026-12-15.
 
-- **Local:** firescale 0.6.0-rc.3, a release build of `../firescale`'s `main` with its version pull request (tree fe7fc88; 0.6.0-rc.3 is not on npm yet). macOS arm64, `FSCALE=<that build> node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
+- **Local:** firescale 0.6.0-rc.3, a release build of `../firescale`'s `main` at 07d5af5 (0.6.0-rc.3 is not on npm yet). macOS arm64, `FSCALE=<that build> node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
 - **CI:** firescale 0.5.3. `.firescale-version` is `latest`, and npm's `latest` is 0.5.3 (`next` is 0.6.0-rc.2, whose release run never finished). Pull requests #19 to #25, made by `scenario.mjs create` on 2026-12-15.
 
 The runs of 2026-12-04 and 2026-12-06 (0.6.0-rc.1 locally) found the possible bugs linked below. All are fixed in 0.6.0-rc.3, and their issues are closed.
