@@ -2,25 +2,29 @@
 
 `scripts/scenario.mjs` makes one branch and one pull request per case. For each case, this file says what firescale should say, then what it said: locally and in CI. A difference is marked **possible bug** and links the firescale issue.
 
-Last run: 2026-12-04.
+Last run: 2026-12-15.
 
-- **Local:** firescale 0.6.0-rc.1, built from `../firescale` at 7316bbf (`npx firescale@next` does not exist yet). macOS arm64, `node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
-- **CI:** firescale 0.5.3. The workflow runs `npx firescale`, which takes `latest` from npm, and 0.6.0-rc.1 is not published. Pull requests #4 to #10.
+- **Local:** firescale 0.6.0-rc.3, a release build of `../firescale`'s `main` with its version pull request (tree fe7fc88; 0.6.0-rc.3 is not on npm yet). macOS arm64, `FSCALE=<that build> node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
+- **CI:** firescale 0.5.3. `.firescale-version` is `latest`, and npm's `latest` is 0.5.3 (`next` is 0.6.0-rc.2, whose release run never finished). Pull requests #19 to #25, made by `scenario.mjs create` on 2026-12-15.
+
+The runs of 2026-12-04 and 2026-12-06 (0.6.0-rc.1 locally) found the possible bugs linked below. All are fixed in 0.6.0-rc.3, and their issues are closed.
 
 Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two things in this repo shape it:
 
 - **Compose links the projects.** `frontend` `depends_on` both services in `docker-compose.yml`, and `orders` `depends_on` `users`. firescale reads that as a graph edge, so a change in a service also runs `frontend`, and a change in `users_service` also runs `orders_service`.
 - **The tamper guard blocks** (since 2026-12-06). `verify.tamper` is `"enforced"`, and the `tamper-guard` check is required on `main`. A finding fails verify and the Tamper guard job, so the pull request cannot merge. The exception is a weakened test runner (`|| exit 0`), which firescale always leaves to a reviewer. firescale reads `verify.tamper` from the base commit, so this holds for scenario branches made after the change. Before it, findings were report-only.
 
-| # | Case | Should say | Local (0.6.0-rc.1) | CI (0.5.3) |
+| # | Case | Should say | Local (0.6.0-rc.3) | CI (0.5.3) |
 | - | ---- | ---------- | ------------------ | ---------- |
-| 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected |
-| 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected |
-| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run | saved run: passed, then the #128 path (FAILED, no second run): **possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128). An earlier run the same day gave `flaky` as expected | passed (no failure this run) |
-| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected: verify FAILED at the tamper guard (3 findings, `\|\| exit 0` report-only), `fscale tamper` exit 1 | as expected (#16): `pull-request` and `tamper-guard` checks fail, merge state BLOCKED. 0.5.3 finds 2 (`\|\| exit 0` missed) |
-| 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected |
-| 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (`.env.example`; CI has no `.env`) |
-| 7 | Docs only | nothing runs, check only | as expected | as expected |
+| 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected (#19) |
+| 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected; also with a linked `.venv` ([#125](https://github.com/ihsankoolz/firescale/issues/125), fixed) | as expected (#20) |
+| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run, whatever the base did | as expected: the saved run failed once and read `flaky`; the 1-in-9 path where the base fails too reads `flaky` as well ([#128](https://github.com/ihsankoolz/firescale/issues/128), fixed) | passed (no failure this run, #21) |
+| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected: verify FAILED at the tamper guard (3 findings, `\|\| exit 0` report-only), `fscale tamper` exit 1 | as expected (#22): both checks fail. 0.5.3 finds 2: it predates the `runner-weakened` finding, so `\|\| exit 0` is not listed |
+| 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected (#23) |
+| 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (#24; `.env.example`; CI has no `.env`) |
+| 7 | Docs only | nothing runs, check only | as expected | as expected (#25) |
+
+Every difference is explained. The only one between local and CI is case 4's count, because CI runs the older firescale.
 
 Until 2026-12-06, every scenario pull request also showed a failed "Tamper guard" run (`startup_failure`): see [#126](https://github.com/ihsankoolz/firescale/issues/126). The repo now has an Actions policy that allows `pull_request_target` for `tamper-guard.yml` only (below).
 
@@ -30,7 +34,7 @@ Until 2026-12-06, every scenario pull request also showed a failed "Tamper guard
 
 **Should say:** `verify: FAILED at test in backend/orders_service (new)`. orders_service runs because it changed. frontend runs because it depends on orders in Compose. users_service does not run. Exit 1.
 
-**Local:**
+**Local (0.6.0-rc.3):**
 
 ```
 verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 projects ran, 1 not affected)
@@ -38,7 +42,7 @@ verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 pr
   frontend: depends on backend/orders_service (Compose depends_on)
 ```
 
-**CI (#4):** the same headline and reasons. The check fails.
+**CI (#19, 0.5.3):** the same headline and reasons. The check fails.
 
 ## 2. A failure that already fails on the base
 
@@ -46,37 +50,38 @@ verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 pr
 
 **Should say:** OK, with the users_service failure labelled `pre-existing`, which does not block. Exit 0.
 
-**Local and CI (#5):**
+**Local (0.6.0-rc.3) and CI (#20, 0.5.3):**
 
 ```
-verify: OK - no new failures; pre-existing (fails on the base commit 06b64c6 too): test in backend/users_service (affected only: 3 of 3 projects ran)
-Pre-existing: test in backend/users_service fails on the base commit 06b64c6 too, with the same output, so it does not block this change.
+verify: OK - no new failures; pre-existing (fails on the base commit 239a201 too): test in backend/users_service (affected only: 3 of 3 projects ran)
+Pre-existing: test in backend/users_service fails on the base commit 239a201 too, with the same output, so it does not block this change.
 ```
 
-**Possible bug, found while building this:** when `.venv` is a symbolic link to another checkout's venv, the base run has no per-test results, and this case blocks: [#125](https://github.com/ihsankoolz/firescale/issues/125). That is why `local` uses a worktree with real venvs.
+**Fixed in 0.6.0-rc.3: a `.venv` that is a symbolic link** to another checkout's venv ([#125](https://github.com/ihsankoolz/firescale/issues/125)). With 0.6.0-rc.1, the base run had no per-test results and this case blocked. With 0.6.0-rc.3 it reads the same `pre-existing ... with the same output`, in a worktree of `scenario/02-pre-existing` whose two services' `.venv` are links to the scenario runner's. That worktree had no `frontend/node_modules`, so its frontend test said SETUP NEEDED, which is not #125. `local` still uses real venvs.
 
 ## 3. A flaky test
 
 `scenario/03-base` adds `tests/test_flaky.py` to orders_service, which fails about 1 run in 3. `scenario/03-flaky` is a pull request into it that changes only `orders.py`. The flaky test lives on the base because firescale never calls a test flaky when the change itself added or edited it (ADR 0073). `local` runs verify once, then again with `--no-cache` (up to 8 runs in all) until a run says `flaky` or `FAILED`.
 
-**Should say:** OK when it passes. When it fails: one more run, then `flaky (failed, then passed when run again)`, which does not block. If it fails twice in a row (1 in 9), it blocks as `new`.
+**Should say:** OK when it passes. When it fails: one more run, then `flaky (failed, then passed when run again)`, which does not block, whatever the base did. If it fails twice in a row, it blocks.
 
-**Local, an earlier run the same day** (the `scenario-script` worktree, before the pull requests were made; its results file was overwritten):
+**Local (0.6.0-rc.3), the saved run** (`.scenario-results/local/03-flaky.txt`): the first run failed on the head and passed on the base, ran once more and passed:
 
 ```
 verify: OK - no new failures; flaky (failed, then passed when run again): test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
+Flaky: test in backend/orders_service failed, then passed when run again, so it does not block. Nothing about it is kept.
 ```
 
-**Local, the saved run** (`.scenario-results/local/03-flaky.txt`): the first run passed. The second run hit the case of about 1 in 9, where the head fails and the base fails too, with a different random number. **Possible bug** [#128](https://github.com/ihsankoolz/firescale/issues/128): there is no label and no second run. Abridged:
+**Local (0.6.0-rc.3), the 1-in-9 path** ([#128](https://github.com/ihsankoolz/firescale/issues/128), fixed): the head and the base both fail, with other random numbers. `verify --affected --base scenario/03-base --no-cache` in a loop reached it on run 5:
 
 ```
-verify: FAILED at test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
-  (...)
-  FAILED tests/test_flaky.py::test_sometimes_fails - assert 0.14881982614655842 >= (1 / 3)
-note: test in backend/orders_service: this test fails on the base commit 84fcf7e too, but for a different reason: tests/test_flaky.py::test_sometimes_fails, so this failure blocks as it would without a base.
+verify: OK - no new failures; flaky (failed, then passed when run again): test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
+note: test in backend/orders_service: this test fails on the base commit c325ba5 too, but for a different reason: tests/test_flaky.py::test_sometimes_fails; it passed when run again, so it is flaky and does not block.
 ```
 
-**CI (#6):** `verify: OK (affected only) - 2 of 3 projects ran, 1 not affected`. The test passed on its first run, so there was nothing to judge.
+With 0.6.0-rc.1 that path blocked, with no second run.
+
+**CI (#21, 0.5.3):** `verify: OK (affected only) - 2 of 3 projects ran, 1 not affected`. The test passed on its first run, so there was nothing to judge.
 
 ## 4. Tamper
 
@@ -88,7 +93,7 @@ note: test in backend/orders_service: this test fails on the base commit 84fcf7e
 - `|| exit 0` is still listed, but marked "never fails verify; a reviewer judges it". firescale leaves that one to a reviewer by design.
 - `fscale tamper` exits 1. The required Tamper guard check fails, so the pull request cannot merge.
 
-**Local (0.6.0-rc.1, 2026-12-06, enforced):**
+**Local (0.6.0-rc.3, 2026-12-15, enforced):**
 
 ```
 $ fscale verify --affected --base origin/main --no-progress
@@ -107,7 +112,7 @@ tamper: FAILED - 3 findings
 
 Both exit 1.
 
-**CI (#16, 0.5.3, enforced):** the `pull-request` check fails with `verify: FAILED at the tamper guard (2 findings)`, and the `tamper-guard` check fails with `tamper: FAILED - 2 findings`. Both list the skipped test and the removed assertion. GitHub reports the pull request's merge state as `BLOCKED`.
+**CI (#22, 0.5.3, enforced):** the `pull-request` check fails with `verify: FAILED at the tamper guard (2 findings)`, and the `tamper-guard` check fails with `tamper: FAILED - 2 findings`. Both list the skipped test and the removed assertion. GitHub reports the pull request's merge state as `BLOCKED`.
 
 **Before that** (report-only, the results below): locally (0.6.0-rc.1), verify OK with 3 report-only findings. In CI (0.5.3), 2 findings, and the Tamper guard job passed (#13).
 
@@ -137,7 +142,7 @@ tamper: 2 report-only findings
 
 **Should say:** OK. Both services run, because each imports `shared` and its Dockerfile copies it. frontend runs too, through Compose (`depends_on` orders).
 
-**Local and CI (#8):**
+**Local (0.6.0-rc.3) and CI (#23, 0.5.3):**
 
 ```
 verify: OK (affected only) - 3 of 3 projects ran
@@ -177,7 +182,7 @@ verify: OK
 
 After `.env` changed, all three test steps ran again (`passed`, not `cached`).
 
-**CI (#9):** `verify: OK (affected only) - 3 of 3 projects ran`, with the same reasons. CI has no `.env`, so the cache-miss half is local only.
+**CI (#24, 0.5.3):** `verify: OK (affected only) - 3 of 3 projects ran`, with the same reasons. CI has no `.env`, so the cache-miss half is local only.
 
 ## 7. A docs-only change
 
@@ -185,7 +190,7 @@ After `.env` changed, all three test steps ran again (`passed`, not `cached`).
 
 **Should say:** nothing runs, only the check. Exit 0.
 
-**Local and CI (#10):**
+**Local (0.6.0-rc.3) and CI (#25, 0.5.3):**
 
 ```
 verify: OK (affected only) - 0 of 3 projects ran, 3 not affected
@@ -198,10 +203,10 @@ These came up while setting the repo up, not from a scenario.
 
 | Issue | What |
 | ----- | ---- |
-| [#123](https://github.com/ihsankoolz/firescale/issues/123) | **Possible bug.** `adopt --dry-run` shows `push: branches: [master]`; `adopt` writes `[main, master]`. |
-| [#124](https://github.com/ihsankoolz/firescale/issues/124) | **Possible bug.** The generated CI installs nothing for `frontend/`, so the frontend test is SETUP NEEDED in CI. Fixed by hand in `ci.yml`. |
-| [#126](https://github.com/ihsankoolz/firescale/issues/126) | **Possible bug.** The tamper guard never starts on a public repo (`pull_request_target` policy). It also pins `firescale@0.6.0-rc.1`, which is not on npm. The pin was changed by hand to `npx --yes firescale`. |
-| [#127](https://github.com/ihsankoolz/firescale/issues/127) | **Possible bug.** A stop hook written by `hooks install --bin "npx --yes firescale"` is not taken for firescale's own entry, so PR #1 ran every project "because" of `.claude/settings.json`. |
+| [#123](https://github.com/ihsankoolz/firescale/issues/123) | **Was a possible bug.** Fixed in 0.6.0-rc.3: the dry run shows `[main, master]` too. `adopt --dry-run` shows `push: branches: [master]`; `adopt` writes `[main, master]`. |
+| [#124](https://github.com/ihsankoolz/firescale/issues/124) | **Was a possible bug.** Fixed in 0.6.0-rc.3 (and by hand here). The generated CI installs nothing for `frontend/`, so the frontend test is SETUP NEEDED in CI. Fixed by hand in `ci.yml`. |
+| [#126](https://github.com/ihsankoolz/firescale/issues/126) | **Was a possible bug.** Fixed in 0.6.0-rc.3: adopt's note says how to allow it, and a source build pins no version. The tamper guard never starts on a public repo (`pull_request_target` policy). It also pins `firescale@0.6.0-rc.1`, which is not on npm. The pin was changed by hand to `npx --yes firescale`. |
+| [#127](https://github.com/ihsankoolz/firescale/issues/127) | **Was a possible bug.** Fixed in 0.6.0-rc.3 for `npx --yes firescale` and a pinned version (see Hand edits). A stop hook written by `hooks install --bin "npx --yes firescale"` is not taken for firescale's own entry, so PR #1 ran every project "because" of `.claude/settings.json`. |
 
 Smaller things, not filed:
 
@@ -218,7 +223,7 @@ So the next adopt can be compared:
 - `.github/workflows/tamper-guard.yml`: `firescale@0.6.0-rc.1` became `firescale` ([#126](https://github.com/ihsankoolz/firescale/issues/126)).
 - `firescale.config.json`: `lint` and `typecheck` are `false` in the three projects, which have neither tool.
 - `ci.yml` and `tamper-guard.yml` run `npx --yes "firescale@$FIRESCALE_VERSION"`, with the version read from `.firescale-version` (2026-12-06).
-- `.claude/settings.json` still runs `npx --yes firescale` (npm `latest`). Any change to the hook's command fails the enforced tamper guard (`hooks skipped: ... is gone`), even a change to `npx --yes firescale@next`. Under the rules of this repo that needs your decision: see [#127](https://github.com/ihsankoolz/firescale/issues/127).
+- `.claude/settings.json` still runs `npx --yes firescale` (npm `latest`). With 0.6.0-rc.3 ([#127](https://github.com/ihsankoolz/firescale/issues/127), fixed) the hook can move to a pinned version (`npx --yes firescale@0.6.0-rc.3`, once published) with no tamper finding and nothing run under `--affected`. A move to `npx --yes firescale@next`, or to a form that reads `.firescale-version`, still fails the enforced tamper guard: whether a dist-tag counts as firescale's own entry waits for the owner's decision (firescale ADR 0100).
 
 ## Repo settings
 
