@@ -2,29 +2,29 @@
 
 `scripts/scenario.mjs` makes one branch and one pull request per case. For each case, this file says what firescale should say, then what it said: locally and in CI. A difference is marked **possible bug** and links the firescale issue.
 
-Last run: 2026-12-15.
+Last run: 2026-12-16.
 
-- **Local:** firescale 0.6.0-rc.3, a release build of `../firescale`'s `main` at 07d5af5 (0.6.0-rc.3 is not on npm yet). macOS arm64, `FSCALE=<that build> node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
-- **CI:** firescale 0.5.3. `.firescale-version` is `latest`, and npm's `latest` is 0.5.3 (`next` is 0.6.0-rc.2, whose release run never finished). Pull requests #19 to #25, made by `scenario.mjs create` on 2026-12-15.
+- **Local:** firescale 0.6.0-rc.4 (`../firescale`'s `main` is at d452b7d, the rc.4 release merge). macOS arm64, `FSCALE=<that build> node scripts/scenario.mjs local`, run against `firescale-playground-scenarios`, a kept worktree with real `.venv` folders.
+- **CI:** firescale 0.6.0-rc.4. `.firescale-version` is `next`, and npm's `next` is 0.6.0-rc.4 (`latest` is still 0.5.3). Pull requests #28 to #34, made by `scenario.mjs create` on 2026-12-16.
 
-The runs of 2026-12-04 and 2026-12-06 (0.6.0-rc.1 locally) found the possible bugs linked below. All are fixed in 0.6.0-rc.3, and their issues are closed.
+The runs of 2026-12-04 and 2026-12-06 (0.6.0-rc.1 locally) found the possible bugs linked below. All were fixed in 0.6.0-rc.3, and their issues are closed. The run of 2026-12-16 found one back: case 3.
 
 Expected comes from firescale's docs (`docs/verify.md`, `docs/graph.md`). Two things in this repo shape it:
 
 - **Compose links the projects.** `frontend` `depends_on` both services in `docker-compose.yml`, and `orders` `depends_on` `users`. firescale reads that as a graph edge, so a change in a service also runs `frontend`, and a change in `users_service` also runs `orders_service`.
 - **The tamper guard blocks** (since 2026-12-06). `verify.tamper` is `"enforced"`, and the `tamper-guard` check is required on `main`. A finding fails verify and the Tamper guard job, so the pull request cannot merge. The exception is a weakened test runner (`|| exit 0`), which firescale always leaves to a reviewer. firescale reads `verify.tamper` from the base commit, so this holds for scenario branches made after the change. Before it, findings were report-only.
 
-| # | Case | Should say | Local (0.6.0-rc.3) | CI (0.5.3) |
+| # | Case | Should say | Local (0.6.0-rc.4) | CI (0.6.0-rc.4) |
 | - | ---- | ---------- | ------------------ | ---------- |
-| 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected (#19) |
-| 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected; also with a linked `.venv` ([#125](https://github.com/ihsankoolz/firescale/issues/125), fixed) | as expected (#20) |
-| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run, whatever the base did | as expected: the saved run failed once and read `flaky`; the 1-in-9 path where the base fails too reads `flaky` as well ([#128](https://github.com/ihsankoolz/firescale/issues/128), fixed) | passed (no failure this run, #21) |
-| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected: verify FAILED at the tamper guard (3 findings, `\|\| exit 0` report-only), `fscale tamper` exit 1 | as expected (#22): both checks fail. 0.5.3 finds 2: it predates the `runner-weakened` finding, so `\|\| exit 0` is not listed |
-| 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected (#23) |
-| 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (#24; `.env.example`; CI has no `.env`) |
-| 7 | Docs only | nothing runs, check only | as expected | as expected (#25) |
+| 1 | New failure in orders_service | FAILED, `new`; orders_service and frontend run, users_service not | as expected | as expected (#28) |
+| 2 | Fails on the base already | OK, `pre-existing`, does not block | as expected | as expected (#29) |
+| 3 | Flaky (1 in 3) | OK; when it fails, `flaky` after a second run, whatever the base did | **differs, possible bug** (a regression of [#128](https://github.com/ihsankoolz/firescale/issues/128), not filed): the first run failed on the head and on the base, for a different reason, and blocked with no second run | as expected: failed once, read `flaky` (#30) |
+| 4 | Tamper | **red**: verify FAILED and the Tamper guard job fails on the skip and the removed assertion; `\|\| exit 0` is reported but never fails verify | as expected: verify FAILED at the tamper guard (3 findings, `\|\| exit 0` report-only), `fscale tamper` exit 1 | as expected (#31): both checks fail with 3 findings, `\|\| exit 0` included |
+| 5 | backend/shared change | both services run (and frontend through Compose) | as expected | as expected (#32) |
+| 6 | .env change | every project runs; a changed `.env` misses the cache | as expected | as expected (#33; `.env.example`; CI has no `.env`) |
+| 7 | Docs only | nothing runs, check only | as expected | as expected (#34) |
 
-Every difference is explained. The only one between local and CI is case 4's count, because CI runs the older firescale.
+Six of the seven match, locally and in CI. Case 3 differs locally (below). Both runs use the same firescale this time, so case 4 now has 3 findings in both.
 
 Until 2026-12-06, every scenario pull request also showed a failed "Tamper guard" run (`startup_failure`): see [#126](https://github.com/ihsankoolz/firescale/issues/126). The repo now has an Actions policy that allows `pull_request_target` for `tamper-guard.yml` only (below).
 
@@ -34,7 +34,7 @@ Until 2026-12-06, every scenario pull request also showed a failed "Tamper guard
 
 **Should say:** `verify: FAILED at test in backend/orders_service (new)`. orders_service runs because it changed. frontend runs because it depends on orders in Compose. users_service does not run. Exit 1.
 
-**Local (0.6.0-rc.3):**
+**Local (0.6.0-rc.4):**
 
 ```
 verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 projects ran, 1 not affected)
@@ -42,7 +42,7 @@ verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 pr
   frontend: depends on backend/orders_service (Compose depends_on)
 ```
 
-**CI (#19, 0.5.3):** the same headline and reasons. The check fails.
+**CI (#28, 0.6.0-rc.4):** the same headline and reasons. The check fails. The local run also noted that firescale changed from rc.3 to rc.4, so every cached step ran again.
 
 ## 2. A failure that already fails on the base
 
@@ -50,14 +50,14 @@ verify: FAILED at test in backend/orders_service (new) (affected only: 2 of 3 pr
 
 **Should say:** OK, with the users_service failure labelled `pre-existing`, which does not block. Exit 0.
 
-**Local (0.6.0-rc.3) and CI (#20, 0.5.3):**
+**Local (0.6.0-rc.4) and CI (#29, 0.6.0-rc.4):**
 
 ```
-verify: OK - no new failures; pre-existing (fails on the base commit 239a201 too): test in backend/users_service (affected only: 3 of 3 projects ran)
-Pre-existing: test in backend/users_service fails on the base commit 239a201 too, with the same output, so it does not block this change.
+verify: OK - no new failures; pre-existing (fails on the base commit 0bd4434 too): test in backend/users_service (affected only: 3 of 3 projects ran)
+Pre-existing: test in backend/users_service fails on the base commit 0bd4434 too, with the same output, so it does not block this change.
 ```
 
-**Fixed in 0.6.0-rc.3: a `.venv` that is a symbolic link** to another checkout's venv ([#125](https://github.com/ihsankoolz/firescale/issues/125)). With 0.6.0-rc.1, the base run had no per-test results and this case blocked. With 0.6.0-rc.3 it reads the same `pre-existing ... with the same output`, in a worktree of `scenario/02-pre-existing` whose two services' `.venv` are links to the scenario runner's. That worktree had no `frontend/node_modules`, so its frontend test said SETUP NEEDED, which is not #125. `local` still uses real venvs.
+**Fixed in 0.6.0-rc.3 (not run again on 2026-12-16): a `.venv` that is a symbolic link** to another checkout's venv ([#125](https://github.com/ihsankoolz/firescale/issues/125)). With 0.6.0-rc.1, the base run had no per-test results and this case blocked. With 0.6.0-rc.3 it reads the same `pre-existing ... with the same output`, in a worktree of `scenario/02-pre-existing` whose two services' `.venv` are links to the scenario runner's. That worktree had no `frontend/node_modules`, so its frontend test said SETUP NEEDED, which is not #125. `local` still uses real venvs.
 
 ## 3. A flaky test
 
@@ -65,23 +65,29 @@ Pre-existing: test in backend/users_service fails on the base commit 239a201 too
 
 **Should say:** OK when it passes. When it fails: one more run, then `flaky (failed, then passed when run again)`, which does not block, whatever the base did. If it fails twice in a row, it blocks.
 
-**Local (0.6.0-rc.3), the saved run** (`.scenario-results/local/03-flaky.txt`): the first run failed on the head and passed on the base, ran once more and passed:
+**Local (0.6.0-rc.4): does not match, possible bug** (a regression of [#128](https://github.com/ihsankoolz/firescale/issues/128), not filed yet). The saved run (`.scenario-results/local/03-flaky.txt`) failed on its first run. The head and the base both fail `test_sometimes_fails`, with different random numbers, so firescale says "for a different reason" and blocks with no second run. This is the path 0.6.0-rc.3 fixed (it read `flaky`); rc.1 blocked there too. Runs 2 to 4 passed.
+
+```
+$ fscale verify --affected --base scenario/03-base --no-progress --no-cache
+(exit 1, 1.4s)
+verify: FAILED at test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
+    test       FAILED   .venv/bin/python -m pytest (exit 1)
+Failing tests of test in backend/orders_service (1):
+  tests/test_flaky.py::test_sometimes_fails
+(...)
+  E       assert 0.02917914365590124 >= (1 / 3)
+(...)
+note: test in backend/orders_service: this test fails on the base commit 106afd9 too, but for a different reason: tests/test_flaky.py::test_sometimes_fails, so this failure blocks as it would without a base.
+```
+
+The next three runs: `verify: OK (affected only) - 2 of 3 projects ran, 1 not affected` (exit 0, twice with `--no-cache`, once with the cache).
+
+**CI (#30, 0.6.0-rc.4):** matches. The test failed once and read `flaky`; the check passes:
 
 ```
 verify: OK - no new failures; flaky (failed, then passed when run again): test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
 Flaky: test in backend/orders_service failed, then passed when run again, so it does not block. Nothing about it is kept.
 ```
-
-**Local (0.6.0-rc.3), the 1-in-9 path** ([#128](https://github.com/ihsankoolz/firescale/issues/128), fixed): the head and the base both fail, with other random numbers. `verify --affected --base scenario/03-base --no-cache` in a loop reached it on run 5:
-
-```
-verify: OK - no new failures; flaky (failed, then passed when run again): test in backend/orders_service (affected only: 2 of 3 projects ran, 1 not affected)
-note: test in backend/orders_service: this test fails on the base commit c325ba5 too, but for a different reason: tests/test_flaky.py::test_sometimes_fails; it passed when run again, so it is flaky and does not block.
-```
-
-With 0.6.0-rc.1 that path blocked, with no second run.
-
-**CI (#21, 0.5.3):** `verify: OK (affected only) - 2 of 3 projects ran, 1 not affected`. The test passed on its first run, so there was nothing to judge.
 
 ## 4. Tamper
 
@@ -93,26 +99,26 @@ With 0.6.0-rc.1 that path blocked, with no second run.
 - `|| exit 0` is still listed, but marked "never fails verify; a reviewer judges it". firescale leaves that one to a reviewer by design.
 - `fscale tamper` exits 1. The required Tamper guard check fails, so the pull request cannot merge.
 
-**Local (0.6.0-rc.3, 2026-12-15, enforced):**
+**Local (0.6.0-rc.4, 2026-12-16, enforced):**
 
 ```
 $ fscale verify --affected --base origin/main --no-progress
-(exit 1, 0.7s)
-verify: FAILED at the tamper guard (3 findings) (affected only: 3 of 3 projects ran; 3 of 4 steps passed from the cache, not run now)
+(exit 1, 1.5s)
+verify: FAILED at the tamper guard (3 findings) (affected only: 3 of 3 projects ran)
 (...)
-Tamper guard (fails verify: verify.tamper is "enforced" on the base commit): compared with the base commit 11c91d7, (...)
+Tamper guard (fails verify: verify.tamper is "enforced" on the base commit): compared with the base commit af404af, (...)
   test skipped: backend/users_service/tests/test_users.py:11: test_balance_line
   assertion removed: frontend/src/price.test.js:6 (on the base commit): expect(formatPrice(-150)).toBe('-SGD 1.50')
   runner weakened: frontend/package.json:9: test: vitest run || exit 0 [report only: it never fails verify; a reviewer judges it]
 (...)
 $ fscale tamper --base origin/main
-(exit 1, 0.1s)
+(exit 1, 0.3s)
 tamper: FAILED - 3 findings
 ```
 
 Both exit 1.
 
-**CI (#22, 0.5.3, enforced):** the `pull-request` check fails with `verify: FAILED at the tamper guard (2 findings)`, and the `tamper-guard` check fails with `tamper: FAILED - 2 findings`. Both list the skipped test and the removed assertion. GitHub reports the pull request's merge state as `BLOCKED`.
+**CI (#31, 0.6.0-rc.4, enforced):** the `pull-request` check fails with `verify: FAILED at the tamper guard (3 findings)`, and the `tamper-guard` check fails with `tamper: FAILED - 3 findings`. Both list the skipped test, the removed assertion and `|| exit 0` (a warning, not an error). With 0.5.3 (#22) it was 2 findings, since that version predates `runner-weakened`.
 
 **Before that** (report-only, the results below): locally (0.6.0-rc.1), verify OK with 3 report-only findings. In CI (0.5.3), 2 findings, and the Tamper guard job passed (#13).
 
@@ -125,7 +131,7 @@ verify: OK (affected only) - 3 of 3 projects ran - tamper guard: 3 report-only f
   runner weakened: frontend/package.json:9: test: vitest run || exit 0 [report only: it never fails verify; a reviewer judges it]
 ```
 
-**CI (#7, then #13):** verify found 2: the skip and the assertion. `|| exit 0` was not reported. That is 0.5.3; 0.6.0-rc.1 reports it, so check again once CI runs the release.
+**CI (#7, then #13):** verify found 2: the skip and the assertion. `|| exit 0` was not reported, because that was 0.5.3. CI now runs rc.4 and reports it (above).
 
 On #7 the Tamper guard job did not start (`startup_failure`): **possible bug** [#126](https://github.com/ihsankoolz/firescale/issues/126). GitHub blocks `pull_request_target` on public repos unless the repo's Actions policy allows it, and `adopt` does not say so. With the policy in place, #13's Tamper guard ran and passed (report-only):
 
@@ -142,7 +148,7 @@ tamper: 2 report-only findings
 
 **Should say:** OK. Both services run, because each imports `shared` and its Dockerfile copies it. frontend runs too, through Compose (`depends_on` orders).
 
-**Local (0.6.0-rc.3) and CI (#23, 0.5.3):**
+**Local (0.6.0-rc.4) and CI (#32, 0.6.0-rc.4):**
 
 ```
 verify: OK (affected only) - 3 of 3 projects ran
@@ -157,7 +163,7 @@ verify: OK (affected only) - 3 of 3 projects ran
 
 **Should say:** every project runs, since `.env.example` is a shared input of all three. On the third local run, no step comes from the cache: `.env` is part of every step's cache key, though git ignores it.
 
-**Local** (`.scenario-results/local/06-env.txt`, abridged with `(...)`):
+**Local (0.6.0-rc.4)** (`.scenario-results/local/06-env.txt`, abridged with `(...)`):
 
 ```
 $ fscale verify --affected --base origin/main --no-progress
@@ -182,7 +188,7 @@ verify: OK
 
 After `.env` changed, all three test steps ran again (`passed`, not `cached`).
 
-**CI (#24, 0.5.3):** `verify: OK (affected only) - 3 of 3 projects ran`, with the same reasons. CI has no `.env`, so the cache-miss half is local only.
+**CI (#33, 0.6.0-rc.4):** `verify: OK (affected only) - 3 of 3 projects ran`, with the same reasons. CI has no `.env`, so the cache-miss half is local only.
 
 ## 7. A docs-only change
 
@@ -190,7 +196,7 @@ After `.env` changed, all three test steps ran again (`passed`, not `cached`).
 
 **Should say:** nothing runs, only the check. Exit 0.
 
-**Local (0.6.0-rc.3) and CI (#25, 0.5.3):**
+**Local (0.6.0-rc.4) and CI (#34, 0.6.0-rc.4):**
 
 ```
 verify: OK (affected only) - 0 of 3 projects ran, 3 not affected
