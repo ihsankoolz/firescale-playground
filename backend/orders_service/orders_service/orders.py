@@ -2,7 +2,7 @@ from shared.money import format_cents, to_cents
 
 
 def order_total(lines: list[tuple[str, int]]) -> int:
-    """Sum (unit price, quantity) lines into cents."""
+    """Sum (unit price, quantity) lines into cents. Prices are strings."""
     return sum(to_cents(price) * qty for price, qty in lines)
 
 
